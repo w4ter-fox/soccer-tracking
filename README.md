@@ -76,8 +76,23 @@ Where the time goes (registration + tracking, measured per stage with `scripts/p
 
 - YOLO11x inference takes about 57% of the time. The tiled ball pass alone costs more than three times the main detection.
 - The offline steps (tracklet re-linking, ball path DP, ballistic fit) take under 0.1 s in total. What prevents live use is that they need future frames, not their cost.
-- The registration time has not been broken down further yet.
-- Possible speed-ups (not tried yet): run the tiled ball pass only when the ball is lost, and FP16 or TensorRT inference for YOLO.
+
+Inside pitch registration (89.4 s, measured per step with `scripts/profile_registration.py`):
+
+| Step | Time | Share | Per call |
+|---|---|---|---|
+| Least-squares fit of projected lines and stripes (631 fits: keyframes and every 2nd frame) | 28.6 s | 32% | 28–57 ms |
+| Camera motion (ORB) | 22.4 s | 25% | 36 ms |
+| YOLO11s person boxes (to mask players out of line and feature detection) | 14.7 s | 16% | 23 ms |
+| Stripe period and phase search (one brute-force search over all edge points) | 8.5 s | 10% | — |
+| Stripe edge extraction and distance transforms | 9.2 s | 10% | — |
+| Keypoint U-Net forward pass (every 5th frame, 126 calls) | 1.5 s | 2% | 11.7 ms |
+| Keypoint pre/post-processing and RANSAC homography | 0.8 s | 1% | 6.1 ms |
+| Everything else | 3.6 s | 4% | — |
+
+- The learned keypoint detector is not the bottleneck. One forward pass takes 11.7 ms (batch 1), about half of the YOLO11s pass that only masks players. Running it on every frame would cost about 11 s in total, less than the 22 s of ORB camera motion.
+- About three quarters of the registration time is CPU work: the least-squares refinement (numerical Jacobian, 16 residual evaluations per Jacobian), ORB, and the stripe search and extraction.
+- Possible speed-ups (not tried yet): an analytic Jacobian for the refinement, subsampling edge points in the stripe search, one shared person-detection pass for registration and tracking, the tiled ball pass only when the ball is lost, and FP16 or TensorRT for YOLO.
 
 ## Setup
 
@@ -150,6 +165,7 @@ src/soccer_tracking/
 tests/                pytest suite (CPU only; runs in GitHub Actions)
 scripts/make_demo.py  builds the GIFs in docs/media
 scripts/profile_track.py  per-stage timing of soccer-track
+scripts/profile_registration.py  per-stage timing of soccer-register
 ```
 
 ## Development
