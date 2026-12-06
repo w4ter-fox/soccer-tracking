@@ -160,12 +160,8 @@ def install():
     sv.get_video_frames_generator = timed_gen("動画の読み込み（デコード）", sv.get_video_frames_generator)
     vision.CameraMotionEstimator.update = timed("カメラの動き（ORB）", vision.CameraMotionEstimator.update)
     kpdet.KeypointDetector.__init__ = kd_init
-    kpdet.KeypointDetector.__call__ = timed(
-        "キーポイント：前処理と後処理", kpdet.KeypointDetector.__call__, gpu=True
-    )
-    kpdet.homography_from_detections = timed(
-        "キーポイント：ホモグラフィ（RANSAC）", kpdet.homography_from_detections
-    )
+    kpdet.KeypointDetector.__call__ = timed("キーポイント：前処理と後処理", kpdet.KeypointDetector.__call__, gpu=True)
+    kpdet.homography_from_detections = timed("キーポイント：ホモグラフィ（RANSAC）", kpdet.homography_from_detections)
     registration.Refiner.scores = timed("補正前後のスコア", registration.Refiner.scores)
     for name, label in [
         ("get_pitch_mask", "ピッチの領域（マスク）"),

@@ -140,8 +140,10 @@ def install():
 def report(total):
     cfg = Config()
     print("\n==== 段階ごとの処理時間 ====")
-    print(f"モデル: {cfg.model} / imgsz: {cfg.imgsz} / ball_tiles: {cfg.ball_tiles} / GPU: "
-          + (torch.cuda.get_device_name(0) if CUDA else "なし"))
+    print(
+        f"モデル: {cfg.model} / imgsz: {cfg.imgsz} / ball_tiles: {cfg.ball_tiles} / GPU: "
+        + (torch.cuda.get_device_name(0) if CUDA else "なし")
+    )
     print(f"{'段階':<36}{'回数':>7}{'時間[s]':>10}{'割合':>8}")
     rows = sorted(P.excl.items(), key=lambda kv: -kv[1])
     for name, t in rows:
