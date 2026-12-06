@@ -86,17 +86,27 @@ def stripe_edge_mask(frame, pitch_mask, person_boxes, line_mask):
 def estimate_stripes(xs, L=None):
     """縞の境界のピッチ上のx座標から、縞の幅と位置を推定する。
     境界は等間隔なので、x を周期 s で割った余りがそろう s を探す。
-    s/2, s/3 でもそろってしまうので、十分そろう中で一番大きい s を選ぶ。"""
+    s/2, s/3 でもそろってしまうので、十分そろう中で一番大きい s を選ぶ。
+    点は数十万になるので、0.01 m 幅のビンに集計し、ビンの中心を点数で重み付けして計算する
+    （位置の誤差は最大 0.005 m で、縞の幅 3〜9 m に対して十分小さい）。"""
     xs = np.asarray(xs)
     if len(xs) < 300:
         return None, None, 0.0
+    counts, edges = np.histogram(xs, bins=np.arange(xs.min(), xs.max() + 0.02, 0.01))
+    nz = counts > 0
+    c = ((edges[:-1] + edges[1:]) / 2)[nz]
+    w = counts[nz] / counts[nz].sum()
+
+    def coherence(s):
+        return np.sum(w * np.exp(2j * np.pi * c / s))
+
     periods = np.arange(*STRIPE_PERIOD_RANGE, 0.01)
-    R = np.array([abs(np.mean(np.exp(2j * np.pi * xs / s))) for s in periods])
+    R = np.array([abs(coherence(s)) for s in periods])
     best = R.max()
     if best < 0.3:
         return None, None, float(best)
     s = periods[np.where(R >= 0.85 * best)[0].max()]
-    x0 = (np.angle(np.mean(np.exp(2j * np.pi * xs / s))) / (2 * np.pi)) * s
+    x0 = (np.angle(coherence(s)) / (2 * np.pi)) * s
     R_free = float(R[periods == s][0])
     # 縞は普通、ハーフウェイラインを基準に半面を等分して刈る。幅が (L/2)/n、境界かちょうど真ん中が
     # ハーフウェイラインに来る候補を試し、自由に推定した結果とほぼ同じくらい合えばそちらを使う
@@ -108,7 +118,7 @@ def estimate_stripes(xs, L=None):
             if not (STRIPE_PERIOD_RANGE[0] <= sn <= STRIPE_PERIOD_RANGE[1]):
                 continue
             for x0n in [(L / 2) % sn, (L / 2 + sn / 2) % sn]:
-                r = float(np.mean(np.cos(2 * np.pi * (xs - x0n) / sn)))
+                r = float(np.sum(w * np.cos(2 * np.pi * (c - x0n) / sn)))
                 if best_snap is None or r > best_snap[0]:
                     best_snap = (r, sn, x0n)
         if best_snap and best_snap[0] >= 0.8 * R_free:
