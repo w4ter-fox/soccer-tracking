@@ -53,9 +53,22 @@ flowchart LR
 
 The detector is 4.07 M parameters and trains in about one hour on an RTX 3080 (80 epochs).
 
+### Speed
+
+Measured on an RTX 3080 (Ubuntu 26.04 on WSL2, Python 3.12, PyTorch 2.14 with CUDA 13.0).
+
+| Target | Condition | Speed |
+|---|---|---|
+| Full pipeline (`soccer-track`) | 630 frames, including model loading | ~102 s (6.2 fps) |
+| Detection only (YOLO11x) | 640 / 1280 input | 82 / 33 fps |
+| Detection only (YOLO11s) | 640 / 1280 input | 149 / 145 fps |
+
+One pass of player detection accounts for less than 20% of the total time; the rest is spent in the other stages (extra ball detection passes, pitch registration and tracklet re-linking).
+
 ## Setup
 
 Tested on Ubuntu (WSL2) with an RTX 3080.
+Versions: Ubuntu 26.04, Python 3.12, PyTorch 2.14 (CUDA 13.0).
 
 ```bash
 sudo apt install -y ffmpeg
@@ -136,6 +149,7 @@ The tests use synthetic data (rendered pitch lines, simulated runners and ball t
 
 ## Limitations
 
+- Not real-time: tracklet re-linking and ball path selection run offline over the whole clip (see [Speed](#speed)).
 - The ball is not shown on the 2D pitch: a ground-plane homography cannot place an airborne ball, and frames where the ball is not seen cannot be reconstructed. The ball is shown in the tracking video instead.
 - Jersey colors are configured with HSV ranges per match.
 - Player identities (names) are not assigned yet; track IDs are anonymous.
