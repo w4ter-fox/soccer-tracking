@@ -55,15 +55,29 @@ The detector is 4.07 M parameters and trains in about one hour on an RTX 3080 (8
 
 ### Speed
 
-Measured on an RTX 3080 (Ubuntu 26.04 on WSL2, Python 3.12, PyTorch 2.14 with CUDA 13.0).
+Measured on an RTX 3080 (Ubuntu 26.04 on WSL2, Python 3.12, PyTorch 2.14 with CUDA 13.0) with the default, accuracy-first settings: YOLO11x at 1280 px input, plus a 2×2 tiled ball pass on every frame. The pipeline is built for post-match analysis, not live use.
 
-| Target | Condition | Speed |
+| Run (630 frames, 9.4 s of real time) | Time | Throughput |
 |---|---|---|
-| Full pipeline (`soccer-track`) | 630 frames, including model loading | ~102 s (6.2 fps) |
-| Detection only (YOLO11x) | 640 / 1280 input | 82 / 33 fps |
-| Detection only (YOLO11s) | 640 / 1280 input | 149 / 145 fps |
+| Registration + tracking (`--re-register`) | ~190 s | 3.3 fps |
+| Tracking only (registration cached) | ~100 s | 6.2 fps |
 
-One pass of player detection accounts for less than 20% of the total time; the rest is spent in the other stages (extra ball detection passes, pitch registration and tracklet re-linking).
+Where the time goes (registration + tracking, measured per stage with `scripts/profile_track.py`):
+
+| Stage | Time | Share |
+|---|---|---|
+| Pitch registration, excluding YOLO (keypoints every 5 frames, camera motion, line and stripe refinement) | 74.6 s | 39% |
+| YOLO: ball pass on 2×2 tiles | 68.5 s | 36% |
+| YOLO: main player and ball detection | 20.4 s | 11% |
+| YOLO: calls inside registration | 15.4 s | 8% |
+| YOLO: ball re-detection around the predicted position (168 frames) | 3.3 s | 2% |
+| Video decoding and H.264 encoding | 3.9 s | 2% |
+| Everything else (tracking, re-linking, team vote, ball DP and fit, drawing) | 3.5 s | 2% |
+
+- YOLO11x inference takes about 57% of the time. The tiled ball pass alone costs more than three times the main detection.
+- The offline steps (tracklet re-linking, ball path DP, ballistic fit) take under 0.1 s in total. What prevents live use is that they need future frames, not their cost.
+- The registration time has not been broken down further yet.
+- Possible speed-ups (not tried yet): run the tiled ball pass only when the ball is lost, and FP16 or TensorRT inference for YOLO.
 
 ## Setup
 
@@ -135,6 +149,7 @@ src/soccer_tracking/
 └── kp/               pitch keypoint detector (convert, model, dataset, train, detect, annotate)
 tests/                pytest suite (CPU only; runs in GitHub Actions)
 scripts/make_demo.py  builds the GIFs in docs/media
+scripts/profile_track.py  per-stage timing of soccer-track
 ```
 
 ## Development
