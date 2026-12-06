@@ -12,6 +12,10 @@ Player, referee and ball tracking for amateur soccer footage, with automatic pit
   <img src="docs/media/demo_2d.gif" alt="Players projected onto a 2D pitch" width="70%">
 </p>
 
+<p align="center">
+  <img src="docs/media/demo_registration.gif" alt="Pitch lines (magenta) and mowing-stripe boundaries (cyan) projected with the estimated homography" width="70%">
+</p>
+
 > 日本語の説明は [README.ja.md](README.ja.md) を参照してください。
 
 ## Highlights
@@ -57,12 +61,12 @@ The detector is 4.07 M parameters and trains in about one hour on an RTX 3080 (8
 
 Measured on an RTX 3080 (Ubuntu 26.04 on WSL2, Python 3.12, PyTorch 2.14 with CUDA 13.0) with the default, accuracy-first settings: YOLO11x at 1280 px input, plus a 2×2 tiled ball pass on every frame. The pipeline is built for post-match analysis, not live use.
 
-| Run (630 frames, 9.4 s of real time) | Time | Throughput |
+| Run (630 frames, 9.4 s of real time; before the optimizations below) | Time | Throughput |
 |---|---|---|
 | Registration + tracking (`--re-register`) | ~190 s | 3.3 fps |
 | Tracking only (registration cached) | ~100 s | 6.2 fps |
 
-Where the time goes (registration + tracking, measured per stage with `scripts/profile_track.py`):
+Where the time goes (before the optimizations below; registration + tracking, measured per stage with `scripts/profile_track.py`):
 
 | Stage | Time | Share |
 |---|---|---|
@@ -77,7 +81,7 @@ Where the time goes (registration + tracking, measured per stage with `scripts/p
 - YOLO11x inference takes about 57% of the time. The tiled ball pass alone costs more than three times the main detection.
 - The offline steps (tracklet re-linking, ball path DP, ballistic fit) take under 0.1 s in total. What prevents live use is that they need future frames, not their cost.
 
-Inside pitch registration (89.4 s, measured per step with `scripts/profile_registration.py`):
+Inside pitch registration (before the optimizations below: 89.4 s, measured per step with `scripts/profile_registration.py`):
 
 | Step | Time | Share | Per call |
 |---|---|---|---|
@@ -92,7 +96,13 @@ Inside pitch registration (89.4 s, measured per step with `scripts/profile_regis
 
 - The learned keypoint detector is not the bottleneck. One forward pass takes 11.7 ms (batch 1), about half of the YOLO11s pass that only masks players. Running it on every frame would cost about 11 s in total, less than the 22 s of ORB camera motion.
 - About three quarters of the registration time is CPU work: the least-squares refinement (numerical Jacobian, 16 residual evaluations per Jacobian), ORB, and the stripe search and extraction.
-- Possible speed-ups (not tried yet): an analytic Jacobian for the refinement, subsampling edge points in the stripe search, one shared person-detection pass for registration and tracking, the tiled ball pass only when the ball is lost, and FP16 or TensorRT for YOLO.
+- Possible speed-ups (not tried yet): an analytic Jacobian for the refinement, one shared person-detection pass for registration and tracking, the tiled ball pass only when the ball is lost, and FP16 or TensorRT for YOLO.
+
+Optimizations so far (measured the same way; output compared with the previous version over all 630 frames):
+
+| Change | Step before → after | Registration total | Output |
+|---|---|---|---|
+| Stripe search: weight 0.01 m histogram bins instead of looping over every edge point | 8.50 s → 0.10 s | 89.4 s → 82.3 s | Identical (same stripe period and phase, 0.000 m homography difference) |
 
 ## Setup
 
